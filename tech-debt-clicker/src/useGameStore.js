@@ -4,13 +4,14 @@ const BACKEND_URL = "http://localhost:3001/api";
 
 export const useGameStore = create((set, get) => ({
   // --- 1. DATA STATE ---
-  linesOfCode: parseInt(localStorage.getItem("loc_count"), 10) || 0,
-  scripts: parseInt(localStorage.getItem("loc_scripts"), 10) || 0,
-  devs: parseInt(localStorage.getItem("loc_devs"), 10) || 0,
-  techDebt: parseFloat(localStorage.getItem("loc_debt")) || 0,
-  
-  // Visual connection trackers
-  syncStatus: "Synced", 
+  linesOfCode: 0,
+  scripts: 0,
+  devs: 0,
+  techDebt: 0,
+
+  token: localStorage.getItem("auth_token") || null,
+  username: localStorage.getItem("auth_username") || null,
+  syncStatus: localStorage.getItem("auth_token") ? "Ready to load profile" : "Authentication Required",
 
   // --- 2. CALCULATIONS (GETTERS) ---
   getScriptCost: () => Math.floor(15 * Math.pow(1.15, get().scripts)),
@@ -20,112 +21,146 @@ export const useGameStore = create((set, get) => ({
   getPassiveIncome: () => Math.floor(get().getRawPassiveIncome() * get().getEfficiency()),
   getRefactorCost: () => Math.floor(50 + (get().techDebt * 2)),
 
-  // --- 3. CLOUD NETWORK ACTIONS ---
+  // --- 3. SECURITY & AUTH ACTIONS ---
+  registerUser: async (username, password) => {
+    set({ syncStatus: "Registering Account..." });
+    try {
+      const response = await fetch(`${BACKEND_URL}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Registration failed");
+
+      set({ syncStatus: "Registration successful. Please log in." });
+      return { success: true };
+    } catch (error) {
+      set({ syncStatus: error.message });
+      return { success: false, error: error.message };
+    }
+  },
+
+  loginUser: async (username, password) => {
+    set({ syncStatus: "Authenticating..." });
+    try {
+      const response = await fetch(`${BACKEND_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Login failed");
+      
+      localStorage.setITem("auth_token", data.token);
+      localStorage.setItem("auth_username", data.username);
+
+      set({
+        token: data.token,
+        username: data.username,
+        syncStatus: "Login successful!"
+      });
+
+      await get().loadFromCloud();
+      return { success: true };
+    } catch (error) {
+      set({ syncStatus: error.message });
+      return { success: false, error: error.message };
+    }
+  },
+
+  logoutUser: () => {
+    localStorage.clear();
+    set({
+      linesOfCode: 0,
+      scripts: 0,
+      devs: 0,
+      techDebt: 0,
+      token: null,
+      username: null,
+      syncStatus: "Logged out safely."
+    });
+  },
+
+  // --- 4. CLOUD SYNC ACTIONS ---
   saveToCloud: async () => {
-    set({ syncStatus: "Saving to Cloud..." });
-    const { linesOfCode, scripts, devs, techDebt } = get();
-    
+    const { token } = get();
+    if (!token) return set({ syncStatus: "Cannot save: Unauthenticated" });
+
     try {
       const response = await fetch(`${BACKEND_URL}/save`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
         body: JSON.stringify({ linesOfCode, scripts, devs, techDebt }),
       });
-      
+
       if (response.ok) {
-        set({ syncStatus: "Cloud Save Verified!" });
+        set({ syncStatus: "Profile saved successfully!" });
       } else {
-        set({ syncStatus: "Sync Failed (Server Error)" });
+        set({ syncStatus: "Session expired. Please log in again." });
       }
     } catch (error) {
-      console.error("Network Error on Save:", error);
-      set({ syncStatus: "Offline Mode (Server unreachable)" });
+      set({ syncStatus: "Network error saving progress." });
     }
   },
 
   loadFromCloud: async () => {
-    set({ syncStatus: "Fetching cloud profile..." });
+    const { token } = get();
+    if (!token) return;
+
+    set({ syncStatus: "Fetching profile data..." });
     try {
-      const response = await fetch(`${BACKEND_URL}/load`);
-      if (!response.ok) throw new Error("No remote profile found");
-      
-      const data = await response.json();
-      
-      // Update store state values with verified cloud data
+      const response = await fetch(`${BACKEND_URL}/load`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!response.ok) throw new Error("Could not retrieve cloud data");
+
+      const data = await resonse.json();
       set({
-        linesOfCode: data.linesOfCode ?? 0,
-        scripts: data.scripts ?? 0,
-        devs: data.devs ?? 0,
-        techDebt: data.techDebt ?? 0,
-        syncStatus: "Cloud Profile Loaded!"
+        linesOfCode: data.linesOfCode,
+        scripts: data.scripts,
+        devs: data.devs,
+        techDebt: data.techDebt,
+        syncStatus: `Profile loaded: ${get().username}`
       });
     } catch (error) {
-      console.log("Initialization fallback: Booting via local backup system.");
-      set({ syncStatus: "Using Local Profile" });
+      set({ syncStatus: "Error syncing user profile grid." });
     }
   },
 
-  // --- 4. ENGINE CORE MUTATORS ---
-  writeCodeManually: () => set((state) => {
-    const newCount = state.linesOfCode + 1;
-    localStorage.setItem("loc_count", newCount);
-    return { linesOfCode: newCount };
-  }),
+  // ---  ENGINE CORE MUTATORS ---
+  writeCodeManually: () => set((state) => { linesOfCode: state.linesOfCode + 1 }),
 
   runGameTick: () => set((state) => {
+    if (!state.token) return {};
     const income = get().getPassiveIncome();
     let debtGrowth = (state.scripts * 0.05) + (state.devs * 0.25);
     const nextDebt = Math.min(100, state.techDebt + debtGrowth);
-    const newCount = state.linesOfCode + income;
-
-    localStorage.setItem("loc_count", newCount);
-    localStorage.setItem("loc_debt", nextDebt.toFixed(2));
-    
-    return { linesOfCode: newCount, techDebt: nextDebt };
+    return { linesOfCode: state.linesOfCode + income, techDebt: nextDebt };
   }),
 
   buyScript: () => {
     const cost = get().getScriptCost();
     if (get().linesOfCode >= cost) {
-      set((state) => {
-        const nextLines = state.linesOfCode - cost;
-        const nextScripts = state.scripts + 1;
-        localStorage.setItem("loc_count", nextLines);
-        localStorage.setItem("loc_scripts", nextScripts);
-        return { linesOfCode: nextLines, scripts: nextScripts };
-      });
+      set((state) => ({ linesOfCode: state.linesOfCode - cost, scripts: state.scripts + 1 }));
     }
   },
 
   buyDev: () => {
     const cost = get().getDevCost();
     if (get().linesOfCode >= cost) {
-      set((state) => {
-        const nextLines = state.linesOfCode - cost;
-        const nextDevs = state.devs + 1;
-        localStorage.setItem("loc_count", nextLines);
-        localStorage.setItem("loc_devs", nextDevs);
-        return { linesOfCode: nextLines, devs: nextDevs };
-      });
+      set((state) => ({ linesOfCode: state.linesOfCode - cost, devs: state.devs + 1 }));
     }
   },
 
   refactorCode: () => {
     const cost = get().getRefactorCost();
     if (get().linesOfCode >= cost && get().techDebt > 0) {
-      set((state) => {
-        const nextLines = state.linesOfCode - cost;
-        localStorage.setItem("loc_count", nextLines);
-        localStorage.setItem("loc_debt", 0);
-        return { linesOfCode: nextLines, techDebt: 0 };
-      });
-    }
-  },
-
-  purgeSave: () => {
-    if (window.confirm("Delete all simulation profile records?")) {
-      localStorage.clear();
-      set({ linesOfCode: 0, scripts: 0, devs: 0, techDebt: 0, syncStatus: "Profile Cleared" });
+      set((state) => ({ linesOfCode: state.linesOfCode - cost, techDebt: 0 }));
     }
   }
 }));

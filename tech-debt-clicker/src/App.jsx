@@ -1,19 +1,23 @@
-import {useEffect} from "react";
+import {useEffect, useState} from "react";
 import { useGameStore } from "./useGameStore";
 
 export default function App() {
 
   const {
-    linesOfCode, scripts, devs, techDebt, syncStatus,
-    writeCodeManually, runGameTick, buyScript, buyDev, refactorCode, purgeSave,
-    saveToCloud, loadFromCloud,
+    linesOfCode, scripts, devs, techDebt, syncStatus, token, username,
+    writeCodeManually, runGameTick, buyScript, buyDev, refactorCode, logoutUser,
+    saveToCloud, loadFromCloud, registerUser, loginUser,
     getScriptCost, getDevCost, getPassiveIncome, getEfficiency, getRefactorCost
   } = useGameStore();
 
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [formUser, setFormUser] = useState("");
+  const [formPass, setFormPass] = useState("");
+
   // 1. Initial Launch Engine Mounting Hook
   useEffect(() => {
-    loadFromCloud();
-  }, [loadFromCloud]);
+    if (token) loadFromCloud();
+  }, [token, loadFromCloud]);
 
   useEffect(() => {
     const gameLoop = setInterval(() => {
@@ -22,6 +26,66 @@ export default function App() {
 
     return () => clearInterval(gameLoop);
   }, [runGameTick]);
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    if (!formUser || !formPass) return;
+
+    if (isRegisterMode) {
+      const result = await registerUser(formUser, formPass);
+      if (result.success) setIsRegisterMode(false);
+    } else {
+      await loginUser(formUser, formPass);
+    }
+    setFormUser("");
+  };
+
+  if (!token) {
+    // --- AUTHENTICATION FORM ---
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 font-sans">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl">
+          <h1 className="text-3xl font-extrabold text-emerald-400 text-center mb-2 tracking-tight">
+            Tech Debt Simulator
+          </h1>
+          <p className="text-xs text-slate-400 text-center uppercase tracking-widest mb-8">
+            {isRegisterMode ? "Create Studio Identity" : "Access Control Node"}
+          </p>
+
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs uppercase tracking-wider font-semibold text-slate-400 mb-2">Username</label>
+              <input
+                type="text" value={formUser} onChange={(e) => setFormUser(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3 text-sm focus:outline-none transition-all text-white"
+                placeholder="developer_name"
+              />
+            </div>
+            <div>
+              <label className="block text-xs uppercase tracking-wider font-semibold text-slate-400 mb-2">Password</label>
+              <input 
+                type="password" value={formPass} onChange={(e) => setFormPass(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3 text-sm focus:outline-none transition-all text-white"
+                placeholder="••••••••"
+              />
+            </div>
+            <button type="submit" className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm rounded-xl cursor-pointer shadow-lg hover:from-emerald-400 hover:to-teal-500 transition-all">
+              {isRegisterMode ? "Complete Registration" : "Establish Secure Session"}
+            </button>
+          </form>
+
+          <div className="mt-6 text-center">
+            <button onClick={() => setIsRegisterMod(!isRegisterMode)} className="text-xs text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer underline">
+              {isRegisterMode ? "Already have an account? Log in" : "Need an account? Register here"}
+            </button>
+          </div>
+          <div className="mt-6 border-t border-slate-800 pt-4 text-center text-xs font-mono text-cyan-400">
+            System status: {syncStatus}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const efficiencyPct = Math.floor(getEfficiency() * 100);
   const formattedDebt = techDebt.toFixed(1);
@@ -32,21 +96,17 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 font-sans">
       
-      {/* GLOBAL NETWORK CONNECTION HEADER BAR */}
-      <div className="mb-6 bg-slate-900 border border-slate-800 px-4 py-2 rounded-full text-xs font-mono flex items-center gap-3 shadow-md">
-        <span className="flex h-2 w-2 relative">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
-        </span>
-        Network State: <span className="text-cyan-400 font-bold">{syncStatus}</span>
+      {/* SYSTEM META DASHBOARD ROW */}
+      <div className="w-full max-w-4xl flex justify-between items-center mb-6 bg-slate-900 border border-slate-800 px-6 py-3 rounded-2xl shadow-md text-xs font-mono">
+        <div className="flex items-center gap-3">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          Console Session: <span className="text-emerald-400 font-bold">{username}</span>
+        </div>
+        <div className="text-slate-400 hidden sm:block">Status: <span className="text-cyan-400">{syncStatus}</span></div>
+        <button onClick={logoutUser} className="text-rose-400 hover:text-rose-300 transition-colors font-bold cursor-pointer uppercase tracking-wider text-[10px]">
+          Disconnect ✖
+        </button>
       </div>
-
-      <header className="text-center mb-8">
-        <h1 className="text-4xl font-extrabold tracking-tight text-emerald-400 mb-2">
-          Tech Debt Simulator
-        </h1>
-        <p className="text-sm text-slate-400 uppercase tracking-widest">Full-Stack Cloud Architecture</p>
-      </header>
 
       {/* SYSTEM INTEGRITY STATUS PANEL */}
       <section className="w-full max-w-4xl bg-slate-900 border border-slate-800 p-5 rounded-2xl mb-8 shadow-xl grid grid-cols-1 sm:grid-cols-3 gap-6 items-center">
@@ -56,7 +116,6 @@ export default function App() {
             {efficiencyPct}%
           </div>
         </div>
-        
         <div className="sm:col-span-2">
           <div className="flex justify-between text-xs font-semibold uppercase text-slate-400 tracking-wider mb-2">
             <span>Repository Tech Debt</span>
@@ -72,107 +131,64 @@ export default function App() {
       </section>
 
       <main className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-        {/* Production Dashboard */}
+        {/* Production Column */}
         <section className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl flex flex-col items-center text-center">
-            <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full mb-6">
-              Production Output
-            </span>
-            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">
-              {linesOfCode.toLocaleString()}
-            </div>
+            <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full mb-6">Production Output</span>
+            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">{linesOfCode.toLocaleString()}</div>
             <p className="text-slate-400 text-sm mb-6">Lines of Code Written</p>
             <div className="text-sm text-slate-400 mb-8 font-medium">
               Generating <span className="text-emerald-400 font-bold">{getPassiveIncome()}</span> LoC / sec
             </div>
-            <button
-              onClick={writeCodeManually}
-              className="w-full py-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-lg rounded-xl shadow-lg hover:from-emerald-400 hover:to-teal-500 active:scale-[0.98] transition-all cursor-pointer mb-3"
-            >
+            <button onClick={writeCodeManually} className="w-full py-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-lg rounded-xl shadow-lg hover:from-emerald-400 hover:to-teal-500 active:scale-[0.98] transition-all cursor-pointer mb-2">
               💻 Write 1 Line of Code
             </button>
           </div>
-
-          {/* CLOUD SAVE SYSTEM OPERATION COMPONENT */}
-          <button
-            onClick={saveToCloud}
-            className="w-full py-3 bg-slate-900 border border-slate-800 hover:border-cyan-800 text-cyan-400 hover:text-cyan-300 hover:bg-cyan-950/20 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2"
-          >
-            ☁️ Back Up Current Session to Server Cloud
+          <button onClick={saveToCloud} className="w-full py-3 bg-slate-900 border border-slate-800 hover:border-cyan-800 text-cyan-400 hover:text-cyan-300 hover:bg-cyan-950/20 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2">
+            ☁️ Save Progress to Relational Account
           </button>
         </section>
 
-        {/* Upgrades Column */}
+        {/* Upgrades Operations Column */}
         <section className="space-y-4">
           <h2 className="text-xl font-bold text-slate-200 tracking-wide px-1">Operations Matrix</h2>
 
-          {/* Refactor Module */}
+          {/* Refactor Action Module */}
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
             <div>
               <h3 className="font-bold text-rose-400 text-base">Run Code Refactor</h3>
-              <p className="text-xs text-slate-400">Flushes technical debt to 0%</p>
+              <p className="text-xs text-slate-400">Flushes repository technical debt to 0%</p>
             </div>
-            <button
-              onClick={refactorCode}
-              disabled={linesOfCode < getRefactorCost() || techDebt === 0}
-              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${
-                linesOfCode >= getRefactorCost() && techDebt > 0
-                  ? "bg-rose-950/60 border border-rose-800 text-rose-300 hover:bg-rose-600 hover:text-white"
-                  : "bg-slate-950 text-slate-600 border border-transparent cursor-not-allowed"
-              }`}
-            >
+            <button onClick={refactorCode} disabled={linesOfCode < getRefactorCost() || techDebt === 0} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getRefactorCost() && techDebt > 0 ? "bg-rose-950/60 border border-rose-800 text-rose-300 hover:bg-rose-600 hover:text-white" : "bg-slate-950 text-slate-600 border border-transparent cursor-not-allowed"}`}>
               Cost: {getRefactorCost()}
             </button>
           </div>
 
-          {/* Bash Scripts */}
+          {/* Asset 1: Bash Scripts */}
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
             <div>
               <h3 className="font-bold text-white text-base">Bash Scripts</h3>
               <p className="text-xs text-slate-400">Generates +1 base LoC/sec</p>
               <p className="text-xs text-slate-500 mt-1 font-semibold">Owned: {scripts}</p>
             </div>
-            <button
-              onClick={buyScript}
-              disabled={linesOfCode < getScriptCost()}
-              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${
-                linesOfCode >= getScriptCost()
-                  ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white"
-                  : "bg-slate-950 text-slate-600 cursor-not-allowed"
-              }`}
-            >
+            <button onClick={buyScript} disabled={linesOfCode < getScriptCost()} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getScriptCost() ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}>
               Cost: {getScriptCost()}
             </button>
           </div>
 
-          {/* Junior Dev Bots */}
+          {/* Asset 2: Junior Dev Bots */}
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
             <div>
               <h3 className="font-bold text-white text-base">Junior Dev Bots</h3>
               <p className="text-xs text-slate-400">Generates +8 base LoC/sec</p>
               <p className="text-xs text-slate-500 mt-1 font-semibold">Owned: {devs}</p>
             </div>
-            <button
-              onClick={buyDev}
-              disabled={linesOfCode < getDevCost()}
-              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${
-                linesOfCode >= getDevCost()
-                  ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white"
-                  : "bg-slate-950 text-slate-600 cursor-not-allowed"
-              }`}
-            >
+            <button onClick={buyDev} disabled={linesOfCode < getDevCost()} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getDevCost() ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}>
               Cost: {getDevCost()}
             </button>
           </div>
         </section>
       </main>
-
-      <footer className="mt-12">
-        <button onClick={purgeSave} className="text-xs font-semibold text-slate-600 hover:text-rose-400 transition-colors cursor-pointer tracking-wider uppercase">
-          ☢️ Purge Simulation Data
-        </button>
-      </footer>
     </div>
   );
-
 }

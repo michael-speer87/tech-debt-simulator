@@ -1,16 +1,20 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = 3001;
+const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
 // --- 1. POSTGRES CONNECTION POOL CONFIGURATION ---
 const pool = new Pool({
-    user: 'postgres',
+    user: process.env.DB_USER || 'postgres',
     host: 'localhost',
     database: 'postgres',
-    password: 'Zoeelynnray8717',
+    password: process.env.DB_PASSWORD || 'Zoeelynnray8717',
     port: 5432,
 });
 
@@ -27,46 +31,130 @@ pool.query('SELECT NOW()', (err, res) => {
 app.use(cors())
 app.use(express.json());
 
-// --- ENDPOINT 1: SAVE TO POSTGRESQL ---
-app.post('/api/save', async (req, res) => {
-    const queryText = `
-        UPDATE player_saves
-        SET lines_of_code = $1, scripts = $2, devs = $3, tech_debt = $4, updated_at = NOW()
-        WHERE id = 1;
-    `;
-    const values = [linesOfCode, scripts, devs, techDebt];
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+
+    if (!token) {
+        return res.status(401).json({ status: "error", message: "Invalid or expired token"});
+    }
+
+    jwt.verify(token, JWT_SECRET, (err, verifiedUser) => {
+        if (err) {
+            return res.status(403).json({ status: "error", message: "Invalid or expired token"});
+        }
+        req.user = verifiedUser;
+        next();
+    });
+};
+
+// Authentication Endpoints
+
+// 1. User Account Registration
+app.post('/api/auth/register', async (req, res) => {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+        return res.status(400).json({ status: "error", message: "Username and password are required." });
+    }
 
     try {
-        await pool.query(queryText, values);
-        console.log("Game state safely compiled to SQL relational disk!");
-        return res.json({ status: "success", message: "Game saved to cloud database."});
+        const saltRounds = 10;
+        const passwordHash = await bcrypt.hash(password, saltRounds);
+
+        const userResult = await pool.query(
+            'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id', 
+            [username, passwordHash]
+        );
+
+        const newUserId = userResult.rows[0].id;
+
+        await pool.query(
+            'INSERT INTO player_saves (user_id, lines_of_code, scripts, devs, tech_debt) VALUES ($1, 0, 0, 0, 0.00)',
+            [newUserId]
+        );
+
+        return res.status(201).json({ status: "success", message: "User registered and profile initiated." });
     } catch (err) {
-        console.error("Database save error:", err);
-        return res.status(500).json({ status: "error", message: "Database write failure" });
+        if (err.code === '23505') {
+            return res.status(409).json({ status: "error", message: "Username already exists." });
+        }
+        console.error('Error during registration:', err);
+        return res.status(500).json({ status: "error", message: "Internal server error." });
     }
 });
 
-// --- ENDPOINT 2: LOAD FROM POSTGRESQL ---
-app.get('/api/load', async (req, res) => {
+// 2. User Account Authentication (Login)
+app.post('/api/auth/login', async (req, res) => {
+    const { username, password } = req.body;
+
     try {
-        const result = await pool.query('SELECT lines_of_code, scripts, devs, tech_debt FROM player_saves WHERE id = 1');
+        const userResult = await pool.query('SELECT id, password_hash FROM users WHERE username = $1', [username]);
+
+        if (userResult.rows.length === 0) {
+            return res.status(400).json({ status: "error", message: "Invalid credentials." });
+        }
+
+        const user = userResult.rows[0];
+        const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+
+        if (!isPasswordValid) {
+            return res.status(400).json({ status: "error", message: "Invalid credentials." });
+        }
+
+        const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '24h' });
+        
+        return res.json({ status: "success", token, username }); 
+    } catch (err) {
+        console.error("Login error:", err);
+        return res.status(500).json({ status: "error", message: "Server authenthication failure." });
+    }
+});
+
+// Save profile state 
+app.post('/api/save', authenticateToken, async (req, res) => {
+    const { linesOfCode, scripts, devs, techDebt } = req.body;
+    const verifiedUserId = req.user.userId;
+
+    const queryText = `
+        UPDATE player_saves
+        SET lines_of_code = $1, scripts = $2, devs = $3, tech_debt = $4, updated_at = NOW()
+        WHERE user_id = $5
+    `;
+
+    try {
+        await poolquery(queryText, [linesOfCode, scripts, devs, techDebt, verifiedUserId]);
+        return res.json({ status: "success", message: "Progress compiled safely under user profile." });
+    } catch (err) {
+        console.error("DB Save error:", err);
+        return res.status(500).json({ status: "error", message: "Database write failure." });
+    }
+});
+
+// Load profile state
+app.get('/api/load', authenticateToken, async (req, res) => {
+    const verifiedUserId = req.user.userId;
+
+    try {
+        const result = await pool.query(
+            'SELECT lines_of_code, scripts devs, tech_debt FROM player_saves WHERE user_id = $1',
+            [verifiedUserId]
+        );
 
         if (result.rows.length === 0) {
-            return res.status(404).json({ status: "error", message: "No save records exist." });
+            return res.status(404).json({ status: "error", message: "No save profile generated for this account." });   
         }
 
         const dbRow = result.rows[0];
-        const gameState = {
-            linesOfCode: parseInt(dbRow.lines_of_code, 10),
-            scripts: dbRow.scripts,
-            devs: dbRow.devs,
+        return res.json({
+            linesOfCode: parseInt(dbRow.linesOfCode, 10),
+            scripts: parseInt(dbRow.scripts, 10),
+            devs: parseInt(dbRow.devs, 10),
             techDebt: parseFloat(dbRow.tech_debt)
-        };
-
-        return res.json(gameState);
+        });
     } catch (err) {
-        console.error("Database load error:", err);
-        return res.status(500).json({ status: "error", message: "Database read failure" });
+        console.error("DB Load error:", err);
+        return res.status(500).json({ status: "error", message: "Database read failure." });
     }
 });
 
