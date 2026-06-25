@@ -70,7 +70,7 @@ app.post('/api/auth/register', async (req, res) => {
         const newUserId = userResult.rows[0].id;
 
         await pool.query(
-            'INSERT INTO player_saves (user_id, lines_of_code, scripts, devs, tech_debt) VALUES ($1, 0, 0, 0, 0.00)',
+            'INSERT INTO player_saves (user_id, lines_of_code, scripts, devs, senior_devs, auto_refactors, tech_debt) VALUES ($1, 0, 0, 0, 0, 0, 0.00)',
             [newUserId]
         );
 
@@ -113,17 +113,17 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Save profile state 
 app.post('/api/save', authenticateToken, async (req, res) => {
-    const { linesOfCode, scripts, devs, techDebt } = req.body;
+    const { linesOfCode, scripts, devs, seniorDevs, autoRefactors, techDebt } = req.body;
     const verifiedUserId = req.user.userId;
 
     const queryText = `
         UPDATE player_saves
-        SET lines_of_code = $1, scripts = $2, devs = $3, tech_debt = $4, updated_at = NOW()
-        WHERE user_id = $5
+        SET lines_of_code = $1, scripts = $2, devs = $3, senior_devs = $4, auto_refactors = $5, tech_debt = $6, updated_at = NOW()
+        WHERE user_id = $7
     `;
 
     try {
-        await poolquery(queryText, [linesOfCode, scripts, devs, techDebt, verifiedUserId]);
+        await pool.query(queryText, [Math.floor(linesOfCode), scripts, devs, seniorDevs, autoRefactors, techDebt, verifiedUserId]);
         return res.json({ status: "success", message: "Progress compiled safely under user profile." });
     } catch (err) {
         console.error("DB Save error:", err);
@@ -137,7 +137,7 @@ app.get('/api/load', authenticateToken, async (req, res) => {
 
     try {
         const result = await pool.query(
-            'SELECT lines_of_code, scripts devs, tech_debt FROM player_saves WHERE user_id = $1',
+            'SELECT lines_of_code, scripts, devs, senior_devs, auto_refactors, tech_debt FROM player_saves WHERE user_id = $1',
             [verifiedUserId]
         );
 
@@ -147,9 +147,11 @@ app.get('/api/load', authenticateToken, async (req, res) => {
 
         const dbRow = result.rows[0];
         return res.json({
-            linesOfCode: parseInt(dbRow.linesOfCode, 10),
+            linesOfCode: parseInt(dbRow.lines_of_code, 10),
             scripts: parseInt(dbRow.scripts, 10),
             devs: parseInt(dbRow.devs, 10),
+            seniorDevs: parseInt(dbRow.senior_devs, 10),
+            autoRefactors: parseInt(dbRow.auto_refactors, 10), // <-- Map back to client json
             techDebt: parseFloat(dbRow.tech_debt)
         });
     } catch (err) {

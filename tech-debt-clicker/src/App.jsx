@@ -4,15 +4,18 @@ import { useGameStore } from "./useGameStore";
 export default function App() {
 
   const {
-    linesOfCode = 0, scripts = 0, devs = 0, techDebt = 0, syncStatus, token, username,
-    writeCodeManually, runGameTick, buyScript, buyDev, refactorCode, logoutUser,
+    linesOfCode = 0, scripts = 0, devs = 0, seniorDevs = 0, techDebt = 0, syncStatus, token, username,
+    writeCodeManually, runGameTick, buyScript, buyDev, buySeniorDev, refactorCode, logoutUser,
     saveToCloud, loadFromCloud, registerUser, loginUser,
-    getScriptCost, getDevCost, getPassiveIncome, getEfficiency, getRefactorCost
+    getScriptCost, getDevCost, getSeniorDevCost, getPassiveIncome, getEfficiency, getRefactorCost, formatNumber,
+    autoRefactors = 0, getAutoRefactorCost, buyAutoRefactor, getDebtDelta, 
   } = useGameStore();
 
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [formUser, setFormUser] = useState("");
   const [formPass, setFormPass] = useState("");
+
+  const netDebtSec = getDebtDelta();
 
   // 1. Initial Launch Engine Mounting Hook
   useEffect(() => {
@@ -25,12 +28,12 @@ export default function App() {
       runGameTick();
       if (token) {
         tickCounter++;
-        if (tickCounter >= 60) {
+        if (tickCounter >= 600) {
           saveToCloud();
           tickCounter = 0;
         }
       }
-    }, 1000);
+    }, 100);
 
     return () => clearInterval(gameLoop);
   }, [runGameTick]);
@@ -136,6 +139,12 @@ export default function App() {
               style={{ width: `${techDebt}%` }}
             />
           </div>
+          <div className="mt-2 text-right text-[11px] font-mono">
+            Stability Trend:{" "}
+            <span className={netDebtSec > 0 ? "text-rose-400 font-bold" : netDebtSec < 0 ? "text-cyan-400 font-bold" : "text-slate-400" }>
+              {netDebtSec > 0 ? `+${netDebtSec.toFixed(2)}% debt/sec` : `${netDebtSec.toFixed(2)}% debt/sec`}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -144,10 +153,10 @@ export default function App() {
         <section className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl flex flex-col items-center text-center">
             <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full mb-6">Production Output</span>
-            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">{Number(linesOfCode ?? 0).toLocaleString()}</div>
+            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">{formatNumber(linesOfCode)}</div>
             <p className="text-slate-400 text-sm mb-6">Lines of Code Written</p>
             <div className="text-sm text-slate-400 mb-8 font-medium">
-              Generating <span className="text-emerald-400 font-bold">{getPassiveIncome()}</span> LoC / sec
+              Generating <span className="text-emerald-400 font-bold">{formatNumber(getPassiveIncome())}</span> LoC / sec
             </div>
             <button onClick={writeCodeManually} className="w-full py-5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-lg rounded-xl shadow-lg hover:from-emerald-400 hover:to-teal-500 active:scale-[0.98] transition-all cursor-pointer mb-2">
               💻 Write 1 Line of Code
@@ -169,7 +178,7 @@ export default function App() {
               <p className="text-xs text-slate-400">Flushes repository technical debt to 0%</p>
             </div>
             <button onClick={refactorCode} disabled={linesOfCode < getRefactorCost() || techDebt === 0} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getRefactorCost() && techDebt > 0 ? "bg-rose-950/60 border border-rose-800 text-rose-300 hover:bg-rose-600 hover:text-white" : "bg-slate-950 text-slate-600 border border-transparent cursor-not-allowed"}`}>
-              Cost: {getRefactorCost()}
+              Cost: {formatNumber(getRefactorCost())}
             </button>
           </div>
 
@@ -181,7 +190,7 @@ export default function App() {
               <p className="text-xs text-slate-500 mt-1 font-semibold">Owned: {scripts}</p>
             </div>
             <button onClick={buyScript} disabled={linesOfCode < getScriptCost()} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getScriptCost() ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}>
-              Cost: {getScriptCost()}
+              Cost: {formatNumber(getScriptCost())}
             </button>
           </div>
 
@@ -193,7 +202,38 @@ export default function App() {
               <p className="text-xs text-slate-500 mt-1 font-semibold">Owned: {devs}</p>
             </div>
             <button onClick={buyDev} disabled={linesOfCode < getDevCost()} className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getDevCost() ? "bg-slate-800 text-emerald-400 hover:bg-emerald-500 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}>
-              Cost: {getDevCost()}
+              Cost: {formatNumber(getDevCost())}
+            </button>
+          </div>
+
+          {/* NEW Asset 3: Senior AI Dev Upgrade */}
+          <div className="bg-slate-900 border border-purple-900/50 p-4 rounded-xl flex items-center justify-between shadow-lg shadow-purple-950/20">
+            <div>
+              <h3 className="font-bold text-purple-400 text-base">Senior AI Devs</h3>
+              <p className="text-xs text-slate-400">Yields +40 LoC/sec & dampens Junior Dev debt by 15%</p>
+              <p className="text-xs text-purple-500 mt-1 font-semibold">Promoted: {seniorDevs}</p>
+            </div>
+            <button 
+              onClick={buySeniorDev} 
+              disabled={linesOfCode < getSeniorDevCost() || devs < 1} 
+              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getSeniorDevCost() && devs >= 1 ? "bg-purple-900/40 border border-purple-700 text-purple-300 hover:bg-purple-600 hover:text-white shadow-md" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
+            >
+              Cost: {formatNumber(getSeniorDevCost())} + 1 Jr
+            </button>
+          </div>
+
+          <div className="bg-slate-900 border border-cyan-950 p-4 rounded-xl flex items-center justify-between shadow-lg">
+            <div>
+              <h3 className="font-bold text-cyan-400 text-base">Auto-Refactor Cores</h3>
+              <p className="text-xs text-slate-400">Passively flushes out -0.15% tech debt/sec</p>
+              <p className="text-xs text-cyan-500 mt-1 font-semibold">Online: {autoRefactors}</p>
+            </div>
+            <button
+              onClick={buyAutoRefactor}
+              disabled={linesOfCode < getAutoRefactorCost()}
+              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-point ${linesOfCode >= getAutoRefactorCost() ? "bg-cyan-950/60 border border-cyan-700 text-cyan-300 hover:bg-cyan-600 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
+            >
+            Cost: {formatNumber(getAutoRefactorCost())}
             </button>
           </div>
         </section>
