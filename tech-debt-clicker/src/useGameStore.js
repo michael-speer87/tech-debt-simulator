@@ -53,7 +53,7 @@ export const useGameStore = create((set, get) => ({
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Login failed");
       
-      localStorage.setITem("auth_token", data.token);
+      localStorage.setItem("auth_token", data.token);
       localStorage.setItem("auth_username", data.username);
 
       set({
@@ -85,7 +85,7 @@ export const useGameStore = create((set, get) => ({
 
   // --- 4. CLOUD SYNC ACTIONS ---
   saveToCloud: async () => {
-    const { token } = get();
+    const { token, linesOfCode, scripts, devs, techDebt } = get();
     if (!token) return set({ syncStatus: "Cannot save: Unauthenticated" });
 
     try {
@@ -119,12 +119,17 @@ export const useGameStore = create((set, get) => ({
       });
       if (!response.ok) throw new Error("Could not retrieve cloud data");
 
-      const data = await resonse.json();
+      const data = await response.json();
+      const safeLinesOfCode = typeof data.linesOfCode === 'number' && Number.isFinite(data.linesOfCode) ? data.linesOfCode : 0;
+      const safeScripts = typeof data.scripts === 'number' && Number.isFinite(data.scripts) ? data.scripts : 0;
+      const safeDevs = typeof data.devs === 'number' && Number.isFinite(data.devs) ? data.devs : 0;
+      const safeTechDebt = typeof data.techDebt === 'number' && Number.isFinite(data.techDebt) ? data.techDebt : 0;
+
       set({
-        linesOfCode: data.linesOfCode,
-        scripts: data.scripts,
-        devs: data.devs,
-        techDebt: data.techDebt,
+        linesOfCode: safeLinesOfCode,
+        scripts: safeScripts,
+        devs: safeDevs,
+        techDebt: safeTechDebt,
         syncStatus: `Profile loaded: ${get().username}`
       });
     } catch (error) {
@@ -133,7 +138,7 @@ export const useGameStore = create((set, get) => ({
   },
 
   // ---  ENGINE CORE MUTATORS ---
-  writeCodeManually: () => set((state) => { linesOfCode: state.linesOfCode + 1 }),
+  writeCodeManually: () => set((state) => ({ linesOfCode: state.linesOfCode + 1 })),
 
   runGameTick: () => set((state) => {
     if (!state.token) return {};
@@ -162,5 +167,6 @@ export const useGameStore = create((set, get) => ({
     if (get().linesOfCode >= cost && get().techDebt > 0) {
       set((state) => ({ linesOfCode: state.linesOfCode - cost, techDebt: 0 }));
     }
-  }
+  },
+
 }));

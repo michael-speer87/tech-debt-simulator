@@ -4,7 +4,7 @@ import { useGameStore } from "./useGameStore";
 export default function App() {
 
   const {
-    linesOfCode, scripts, devs, techDebt, syncStatus, token, username,
+    linesOfCode = 0, scripts = 0, devs = 0, techDebt = 0, syncStatus, token, username,
     writeCodeManually, runGameTick, buyScript, buyDev, refactorCode, logoutUser,
     saveToCloud, loadFromCloud, registerUser, loginUser,
     getScriptCost, getDevCost, getPassiveIncome, getEfficiency, getRefactorCost
@@ -20,8 +20,16 @@ export default function App() {
   }, [token, loadFromCloud]);
 
   useEffect(() => {
+    let tickCounter = 0;
     const gameLoop = setInterval(() => {
       runGameTick();
+      if (token) {
+        tickCounter++;
+        if (tickCounter >= 60) {
+          saveToCloud();
+          tickCounter = 0;
+        }
+      }
     }, 1000);
 
     return () => clearInterval(gameLoop);
@@ -38,6 +46,7 @@ export default function App() {
       await loginUser(formUser, formPass);
     }
     setFormUser("");
+    setFormPass("");
   };
 
   if (!token) {
@@ -75,7 +84,7 @@ export default function App() {
           </form>
 
           <div className="mt-6 text-center">
-            <button onClick={() => setIsRegisterMod(!isRegisterMode)} className="text-xs text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer underline">
+            <button onClick={() => setIsRegisterMode(!isRegisterMode)} className="text-xs text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer underline">
               {isRegisterMode ? "Already have an account? Log in" : "Need an account? Register here"}
             </button>
           </div>
@@ -135,7 +144,7 @@ export default function App() {
         <section className="space-y-4">
           <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl flex flex-col items-center text-center">
             <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full mb-6">Production Output</span>
-            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">{linesOfCode.toLocaleString()}</div>
+            <div className="text-5xl font-mono font-bold text-white mb-2 select-none">{Number(linesOfCode ?? 0).toLocaleString()}</div>
             <p className="text-slate-400 text-sm mb-6">Lines of Code Written</p>
             <div className="text-sm text-slate-400 mb-8 font-medium">
               Generating <span className="text-emerald-400 font-bold">{getPassiveIncome()}</span> LoC / sec
