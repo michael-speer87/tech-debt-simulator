@@ -189,7 +189,7 @@ export const useGameStore = create((set, get) => ({
   buySeniorDev: () => {
     const cost = get().getSeniorDevCost();
     const { linesOfCode, assets } = get().gameState;
-    if (linesOfCode >= cost && assets.devs >= 1) {
+    if (linesOfCode >= cost) {
       set((state) => ({
         gameState: {
           ...state.gameState,
@@ -206,14 +206,14 @@ export const useGameStore = create((set, get) => ({
   buyLeadDev: () => {
     const cost = get().getLeadDevCost();
     const { linesOfCode, assets } = get().gameState;
-    if (linesOfCode >= cost && assets.seniorDevs >= 1) {
+    if (linesOfCode >= cost) {
       set((state) => ({
         gameState: {
           ...state.gameState,
           linesOfCode: state.gameState.linesOfCode - cost,
           assets: {
             ...state.gameState.assets,
-            leadDevs: state.gameState.leadDevs + 1
+            leadDevs: state.gameState.assets.leadDevs + 1
           }
         }
       }));

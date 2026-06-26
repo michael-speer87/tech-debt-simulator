@@ -228,7 +228,7 @@ export default function App() {
             <div>
               <h3 className="font-bold text-green-400 text-base">Lead AI Devs</h3>
               <p className="text-xs text-slate-400">Yields +120 LoC/sec & passively flushes out -0.15% tec debt/sec</p>
-              <p className="text-xs text-green-500 mt-1 font-semibold">Promoted: {leadDevs}</p>
+              <p className="text-xs text-green-500 mt-1 font-semibold">Owned: {leadDevs}</p>
             </div>
             <button
               onClick={buyLeadDev}
