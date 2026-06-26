@@ -4,12 +4,17 @@ const BACKEND_URL = "http://localhost:3001/api";
 
 export const useGameStore = create((set, get) => ({
   // --- 1. DATA STATE ---
-  linesOfCode: 0,
-  scripts: 0,
-  devs: 0,
-  seniorDevs: 0,
-  autoRefactors: 0,
-  techDebt: 0,
+  gameState: {
+    linesOfCode: 0,
+    techDebt: 0,
+    assets: {
+      scripts: 0,
+      devs: 0,
+      seniorDevs: 0,
+      leadDevs: 0,
+      autoRefactors: 0,
+    }  
+  },
 
   token: localStorage.getItem("auth_token") || null,
   username: localStorage.getItem("auth_username") || null,
@@ -23,47 +28,43 @@ export const useGameStore = create((set, get) => ({
   },
 
   // --- 2. CALCULATIONS (GETTERS) ---
-  getScriptCost: () => Math.floor(15 * Math.pow(1.15, get().scripts)),
-  getDevCost: () => Math.floor(100 * Math.pow(1.15, get().devs)),
-  getSeniorDevCost: () => Math.floor(1000 * Math.pow(1.30, get().seniorDevs)),
-  getAutoRefactorCost: () => Math.floor(500 * Math.pow(1.45, get().autoRefactors)),
-  getEfficiency: () => Math.max(0.1, 1 - (get().techDebt * 0.009)),
-  getRawPassiveIncome: () => (get().scripts * 1) + (get().devs * 8) + (get().seniorDevs * 40),
+  getScriptCost: () => Math.floor(15 * Math.pow(1.15, get().gameState.assets.scripts)),
+  getDevCost: () => Math.floor(150 * Math.pow(1.14, get().gameState.assets.devs)),
+  getSeniorDevCost: () => Math.floor(1200 * Math.pow(1.18, get().gameState.assets.seniorDevs)),
+  getLeadDevCost: () => Math.floor(7500 * Math.pow(1.22, get().gameState.assets.leadDevs)),
+  getAutoRefactorCost: () => Math.floor(4000 * Math.pow(1.30, get().gameState.assets.autoRefactors)),
+  getEfficiency: () => Math.max(0.1, 1 - (get().gameState.techDebt * 0.009)),
+  getRawPassiveIncome: () => {
+    const { scripts, devs, seniorDevs, leadDevs } = get().gameState.assets;
+    return (scripts * 1) + (devs * 8) + (seniorDevs * 40) + (leadDevs * 120);
+  },
   getPassiveIncome: () => (get().getRawPassiveIncome() * get().getEfficiency()),
-  getRefactorCost: () => Math.floor(50 + (get().techDebt * 2)),
+  getRefactorCost: () => Math.floor(50 + (get().gameState.techDebt * 2)),
 
   getDebtDelta: () => {
-    const juniorDebtBase = get().devs * 0.10;
-    const juniorDebtDampened = juniorDebtBase * Math.pow(0.85, get().seniorDevs);
-    const positiveGrowth = (get().scripts * 0.01) + juniorDebtDampened;
-
-    const negativeReduction = get().autoRefactors * 0.15 + get().seniorDevs * 0.15;
+    const { scripts, devs, seniorDevs, leadDevs, autoRefactors } = get().gameState.assets;
+    const juniorDebtBase = devs * 0.30;
+    const juniorDebtDampened = juniorDebtBase * Math.pow(0.85, seniorDevs);
+    const positiveGrowth = (scripts * 0.03) + juniorDebtDampened;
+    const negativeReduction = (autoRefactors * 0.15) + (leadDevs * 0.15);
     return positiveGrowth - negativeReduction;
   },
 
   // --- 3. SECURITY & AUTH ACTIONS ---
   registerUser: async (username, password) => {
-    set({ syncStatus: "Registering Account..." });
     try {
       const response = await fetch(`${BACKEND_URL}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Registration failed");
-
-      set({ syncStatus: "Registration successful. Please log in." });
+      if (!response.ok) throw new Error();
+      set({ syncStatus: "Account active. Please sign in." });
       return { success: true };
-    } catch (error) {
-      set({ syncStatus: error.message });
-      return { success: false, error: error.message };
-    }
+    } catch { return { success: false }; }
   },
 
   loginUser: async (username, password) => {
-    set({ syncStatus: "Authenticating..." });
     try {
       const response = await fetch(`${BACKEND_URL}/auth/login`, {
         method: "POST",
@@ -71,42 +72,28 @@ export const useGameStore = create((set, get) => ({
         body: JSON.stringify({ username, password }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Login failed");
-      
+      if (!response.ok) throw new Error();
       localStorage.setItem("auth_token", data.token);
       localStorage.setItem("auth_username", data.username);
-
-      set({
-        token: data.token,
-        username: data.username,
-        syncStatus: "Login successful!"
-      });
-
+      set({ token: data.token, username: data.username });
       await get().loadFromCloud();
       return { success: true };
-    } catch (error) {
-      set({ syncStatus: error.message });
-      return { success: false, error: error.message };
-    }
+    } catch { return { success: false }; }
   },
 
   logoutUser: () => {
     localStorage.clear();
     set({
-      linesOfCode: 0,
-      scripts: 0,
-      devs: 0,
-      seniorDevs: 0,
-      techDebt: 0,
-      token: null,
-      username: null,
-      syncStatus: "Logged out safely."
+      gameState: { linesOfCode: 0, techDebt: 0, assets: { 
+        scripts: 0, devs: 0, seniorDevs: 0, leadDevs: 0, autoRefactors: 0 
+      } },
+      token: null, username: null, syncStatus: "Session disconnected."
     });
   },
 
   // --- 4. CLOUD SYNC ACTIONS ---
   saveToCloud: async () => {
-    const { token, linesOfCode, scripts, devs, seniorDevs, autoRefactors, techDebt } = get();
+    const { token, gameState } = get();
     if (!token) return set({ syncStatus: "Cannot save: Unauthenticated" });
 
     try {
@@ -116,7 +103,7 @@ export const useGameStore = create((set, get) => ({
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify({ linesOfCode, scripts, devs, seniorDevs, autoRefactors, techDebt }),
+        body: JSON.stringify({ gameState }),
       });
 
       if (response.ok) {
@@ -142,12 +129,11 @@ export const useGameStore = create((set, get) => ({
 
       const data = await response.json();
       set({
-        linesOfCode: data.linesOfCode || 0,
-        scripts: data.scripts || 0,
-        devs: data.devs || 0,
-        seniorDevs: data.seniorDevs || 0,
-        autoRefactors: data.autoRefactors || 0, // <-- Load State
-        techDebt: data.techDebt || 0,
+        gameState: {
+          linesOfCode: data.linesOfCode || 0,
+          techDebt: data.techDebt || 0,
+          assets: { ...get().gameState.assets, ...data.assets }
+        },
         syncStatus: `Profile loaded: ${get().username}`
       });
     } catch (error) {
@@ -156,59 +142,103 @@ export const useGameStore = create((set, get) => ({
   },
 
   // ---  ENGINE CORE MUTATORS ---
-  writeCodeManually: () => set((state) => ({ linesOfCode: state.linesOfCode + 1 })),
+  writeCodeManually: () => set((state) => ({ 
+    gameState: { ...state.gameState, linesOfCode: state.gameState.linesOfCode + 1 }
+   })),
 
   runGameTick: () => set((state) => {
     if (!state.token) return {};
     const incomePerTick = get().getPassiveIncome() / 10;
-    const newCount = state.linesOfCode + incomePerTick;
-
     const netDebtChangePerTick = get().getDebtDelta() / 10;
 
-    const nextDebt = Math.max(0, Math.min(100, state.techDebt + netDebtChangePerTick));
-    
-    return { linesOfCode: newCount, techDebt: nextDebt };
+    return {
+      gameState: {
+        ...state.gameState,
+        linesOfCode: state.gameState.linesOfCode + incomePerTick,
+        techDebt: Math.max(0, Math.min(100, state.gameState.techDebt + netDebtChangePerTick))
+      }
+    };
   }),
 
   buyScript: () => {
     const cost = get().getScriptCost();
-    if (get().linesOfCode >= cost) {
-      set((state) => ({ linesOfCode: state.linesOfCode - cost, scripts: state.scripts + 1 }));
+    if (get().gameState.linesOfCode >= cost) {
+      set((state) => ({
+        gameState: {
+          ...state.gameState,
+          linesOfCode: state.gameState.linesOfCode - cost,
+          assets: { ...state.gameState.assets, scripts: state.gameState.assets.scripts + 1 }
+        }
+      }));
     }
   },
 
   buyDev: () => {
     const cost = get().getDevCost();
-    if (get().linesOfCode >= cost) {
-      set((state) => ({ linesOfCode: state.linesOfCode - cost, devs: state.devs + 1 }));
+    if (get().gameState.linesOfCode >= cost) {
+      set((state) => ({
+        gameState: {
+          ...state.gameState,
+          linesOfCode: state.gameState.linesOfCode - cost,
+          assets: { ...state.gameState.assets, devs: state.gameState.assets.devs + 1 }
+        }
+      }));
     }
   },
 
   buySeniorDev: () => {
     const cost = get().getSeniorDevCost();
-    if (get().linesOfCode >= cost && get().devs >= 1) {
+    const { linesOfCode, assets } = get().gameState;
+    if (linesOfCode >= cost && assets.devs >= 1) {
       set((state) => ({
-        linesOfCode: state.linesOfCode - cost,
-        devs: state.devs - 1,
-        seniorDevs: state.seniorDevs + 1
+        gameState: {
+          ...state.gameState,
+          linesOfCode: state.gameState.linesOfCode - cost,
+          assets: {
+            ...state.gameState.assets,
+            seniorDevs: state.gameState.assets.seniorDevs + 1
+          }
+        }
+      }));
+    }
+  },
+
+  buyLeadDev: () => {
+    const cost = get().getLeadDevCost();
+    const { linesOfCode, assets } = get().gameState;
+    if (linesOfCode >= cost && assets.seniorDevs >= 1) {
+      set((state) => ({
+        gameState: {
+          ...state.gameState,
+          linesOfCode: state.gameState.linesOfCode - cost,
+          assets: {
+            ...state.gameState.assets,
+            leadDevs: state.gameState.leadDevs + 1
+          }
+        }
       }));
     }
   },
 
   buyAutoRefactor: () => {
     const cost = get().getAutoRefactorCost();
-    if (get().linesOfCode >= cost) {
+    if (get().gameState.linesOfCode >= cost) {
       set((state) => ({
-        linesOfCode: state.linesOfCode - cost,
-        autoRefactors: state.autoRefactors + 1
+        gameState: {
+          ...state.gameState,
+          linesOfCode: state.gameState.linesOfCode - cost,
+          assets: { ...state.gameState.assets, autoRefactors: state.gameState.assets.autoRefactors + 1 }
+        }
       }));
     }
   },
 
   refactorCode: () => {
     const cost = get().getRefactorCost();
-    if (get().linesOfCode >= cost && get().techDebt > 0) {
-      set((state) => ({ linesOfCode: state.linesOfCode - cost, techDebt: 0 }));
+    if (get().gameState.linesOfCode >= cost && get().gameState.techDebt > 0) {
+      set((state) => ({
+        gameState: { ...state.gameState, linesOfCode: state.gameState.linesOfCode - cost, techDebt: 0 }
+      }));
     }
   },
 

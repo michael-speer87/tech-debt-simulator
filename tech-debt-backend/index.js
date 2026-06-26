@@ -69,9 +69,15 @@ app.post('/api/auth/register', async (req, res) => {
 
         const newUserId = userResult.rows[0].id;
 
+        const defaultState = {
+            linesOfCode: 0,
+            techDebt: 0.0,
+            assets: { scripts: 0, devs: 0, seniorDevs: 0, leadDevs: 0, autoRefactors: 0 }
+        };
+
         await pool.query(
-            'INSERT INTO player_saves (user_id, lines_of_code, scripts, devs, senior_devs, auto_refactors, tech_debt) VALUES ($1, 0, 0, 0, 0, 0, 0.00)',
-            [newUserId]
+            'INSERT INTO player_saves (user_id, game_state) VALUES ($1, $2)',
+            [newUserId, JSON.stringify(defaultState)]
         );
 
         return res.status(201).json({ status: "success", message: "User registered and profile initiated." });
@@ -113,18 +119,26 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Save profile state 
 app.post('/api/save', authenticateToken, async (req, res) => {
-    const { linesOfCode, scripts, devs, seniorDevs, autoRefactors, techDebt } = req.body;
+    const { gameState } = req.body;
     const verifiedUserId = req.user.userId;
 
-    const queryText = `
-        UPDATE player_saves
-        SET lines_of_code = $1, scripts = $2, devs = $3, senior_devs = $4, auto_refactors = $5, tech_debt = $6, updated_at = NOW()
-        WHERE user_id = $7
-    `;
+    if (!gameState) {
+        return res.status(400).json({ status: "error", message: "No game state payload provided." });
+    }
 
     try {
-        await pool.query(queryText, [Math.floor(linesOfCode), scripts, devs, seniorDevs, autoRefactors, techDebt, verifiedUserId]);
-        return res.json({ status: "success", message: "Progress compiled safely under user profile." });
+        // Guard against decimals hitting our main currency tracking
+        if (gameState.linesOfCode) {
+            gameState.linesOfCode = Math.floor(gameState.linesOfCode);
+        }
+
+        const queryText = `
+            UPDATE player_saves
+            SET game_state = $1, updated_at = NOW()
+            WHERE user_id = $2
+        `;
+        await pool.query(queryText, [JSON.stringify(gameState), verifiedUserId]);
+        return res.json({ status: "success", message: "Progress compiled safely under JSONB layout." });
     } catch (err) {
         console.error("DB Save error:", err);
         return res.status(500).json({ status: "error", message: "Database write failure." });
@@ -134,26 +148,19 @@ app.post('/api/save', authenticateToken, async (req, res) => {
 // Load profile state
 app.get('/api/load', authenticateToken, async (req, res) => {
     const verifiedUserId = req.user.userId;
-
     try {
         const result = await pool.query(
-            'SELECT lines_of_code, scripts, devs, senior_devs, auto_refactors, tech_debt FROM player_saves WHERE user_id = $1',
+            'SELECT game_state FROM player_saves WHERE user_id = $1',
             [verifiedUserId]
         );
 
         if (result.rows.length === 0) {
+            console.log("No rows.")
             return res.status(404).json({ status: "error", message: "No save profile generated for this account." });   
         }
 
-        const dbRow = result.rows[0];
-        return res.json({
-            linesOfCode: parseInt(dbRow.lines_of_code, 10),
-            scripts: parseInt(dbRow.scripts, 10),
-            devs: parseInt(dbRow.devs, 10),
-            seniorDevs: parseInt(dbRow.senior_devs, 10),
-            autoRefactors: parseInt(dbRow.auto_refactors, 10), // <-- Map back to client json
-            techDebt: parseFloat(dbRow.tech_debt)
-        });
+        // Just pass back the raw database JSON object directly to the front-end store
+        return res.json(result.rows[0].game_state);
     } catch (err) {
         console.error("DB Load error:", err);
         return res.status(500).json({ status: "error", message: "Database read failure." });

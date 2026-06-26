@@ -4,12 +4,14 @@ import { useGameStore } from "./useGameStore";
 export default function App() {
 
   const {
-    linesOfCode = 0, scripts = 0, devs = 0, seniorDevs = 0, techDebt = 0, syncStatus, token, username,
-    writeCodeManually, runGameTick, buyScript, buyDev, buySeniorDev, refactorCode, logoutUser,
-    saveToCloud, loadFromCloud, registerUser, loginUser,
-    getScriptCost, getDevCost, getSeniorDevCost, getPassiveIncome, getEfficiency, getRefactorCost, formatNumber,
-    autoRefactors = 0, getAutoRefactorCost, buyAutoRefactor, getDebtDelta, 
+    gameState, syncStatus, token, username,
+    writeCodeManually, runGameTick, buyScript, buyDev, buySeniorDev, buyLeadDev, buyAutoRefactor, refactorCode, logoutUser,
+    loadFromCloud, saveToCloud, registerUser, loginUser,
+    getScriptCost, getDevCost, getSeniorDevCost, getLeadDevCost, getAutoRefactorCost, getPassiveIncome, getEfficiency, getRefactorCost, formatNumber, getDebtDelta
   } = useGameStore();
+
+  const { linesOfCode, techDebt, assets } = gameState;
+  const { scripts, devs, seniorDevs, leadDevs, autoRefactors } = assets;
 
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [formUser, setFormUser] = useState("");
@@ -211,14 +213,29 @@ export default function App() {
             <div>
               <h3 className="font-bold text-purple-400 text-base">Senior AI Devs</h3>
               <p className="text-xs text-slate-400">Yields +40 LoC/sec & dampens Junior Dev debt by 15%</p>
-              <p className="text-xs text-purple-500 mt-1 font-semibold">Promoted: {seniorDevs}</p>
+              <p className="text-xs text-purple-500 mt-1 font-semibold">Owned: {seniorDevs}</p>
             </div>
             <button 
               onClick={buySeniorDev} 
-              disabled={linesOfCode < getSeniorDevCost() || devs < 1} 
-              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getSeniorDevCost() && devs >= 1 ? "bg-purple-900/40 border border-purple-700 text-purple-300 hover:bg-purple-600 hover:text-white shadow-md" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
+              disabled={linesOfCode < getSeniorDevCost()} 
+              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getSeniorDevCost() ? "bg-purple-900/40 border border-purple-700 text-purple-300 hover:bg-purple-600 hover:text-white shadow-md" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
             >
-              Cost: {formatNumber(getSeniorDevCost())} + 1 Jr
+              Cost: {formatNumber(getSeniorDevCost())} 
+            </button>
+          </div>
+
+          <div className="bg-slate-900 border border-green-900/50 p-4 rounded-xl flex items-center justify-between shadow-lg shadow-green-950/20">
+            <div>
+              <h3 className="font-bold text-green-400 text-base">Lead AI Devs</h3>
+              <p className="text-xs text-slate-400">Yields +120 LoC/sec & passively flushes out -0.15% tec debt/sec</p>
+              <p className="text-xs text-green-500 mt-1 font-semibold">Promoted: {leadDevs}</p>
+            </div>
+            <button
+              onClick={buyLeadDev}
+              disabled={linesOfCode < getLeadDevCost() }
+              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getLeadDevCost() ? "bg-green-900/40 border border-green-700 text-green-300 hover:bg-green-600 hover:text-white shadow-md" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
+            >
+              Cost: {formatNumber(getLeadDevCost())}
             </button>
           </div>
 
@@ -231,7 +248,7 @@ export default function App() {
             <button
               onClick={buyAutoRefactor}
               disabled={linesOfCode < getAutoRefactorCost()}
-              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-point ${linesOfCode >= getAutoRefactorCost() ? "bg-cyan-950/60 border border-cyan-700 text-cyan-300 hover:bg-cyan-600 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
+              className={`px-5 py-3 rounded-lg font-bold text-sm transition-all cursor-pointer ${linesOfCode >= getAutoRefactorCost() ? "bg-cyan-950/60 border border-cyan-700 text-cyan-300 hover:bg-cyan-600 hover:text-white" : "bg-slate-950 text-slate-600 cursor-not-allowed"}`}
             >
             Cost: {formatNumber(getAutoRefactorCost())}
             </button>
